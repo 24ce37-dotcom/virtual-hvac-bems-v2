@@ -131,7 +131,7 @@ export default function HvacDigitalTwinPage() {
   const [history, setHistory] = useState([]);
   const [logs, setLogs] = useState([]);
   const [clock, setClock] = useState('--:--:--');
-  const [backendLive, setBackendLive] = useState(true);
+  useState(false);
 
   const canvasRef = useRef(null);
   const stateRef = useRef({
@@ -199,10 +199,14 @@ export default function HvacDigitalTwinPage() {
 
     return { demand, comp, dmp, fan, pwr };
   };
-
-  // Poll SQLite / Backend API + update clock every 3 seconds
+    // Runs once on page load (the polling effect re-runs on every mode change, so it must not log this)
   useEffect(() => {
     addLog('Virtual HVAC Edge AI Digital Twin initialized (Automatic & Manual Override ready)', 'AUTO');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // Poll SQLite / Backend API + update clock every 3 seconds
+  useEffect(() => {
+    
 
     const pollBackend = async () => {
       setClock(new Date().toLocaleTimeString());
@@ -210,11 +214,13 @@ export default function HvacDigitalTwinPage() {
         const res = await fetch('/api/hvac', { cache: 'no-store' });
         const json = await res.json();
         if (json.ok && json.rows && json.rows.length > 0) {
-          setBackendLive(true);
           const rows = json.rows;
           setHistory(rows.slice(-36));
 
           const latest = rows[rows.length - 1];
+                    // LIVE only if the newest DB row is fresh (stays false when the backend is stopped)
+          const ageMs = Date.now() - new Date(latest.timestamp).getTime();
+          setBackendLive(Number.isFinite(ageMs) && ageMs < 20000);
           if (!customEnv) {
             setTemperature(+Number(latest.temperature).toFixed(2));
             setHumidity(+Number(latest.humidity).toFixed(1));
@@ -233,6 +239,9 @@ export default function HvacDigitalTwinPage() {
           const actualWh = rows.reduce((acc, r) => acc + Number(r.energy_w || 0) * dtH, 0);
           setCumFixedWh(fixedWh);
           setCumActualWh(actualWh);
+        }
+                 else {
+          setBackendLive(false);
         }
       } catch (e) {
         setBackendLive(false);
@@ -795,7 +804,7 @@ export default function HvacDigitalTwinPage() {
                 boxShadow: `0 0 10px ${backendLive ? '#10b981' : '#00d4ff'}`,
               }}
             />
-            <span>{backendLive ? 'Live MQTT & Edge AI Connected' : 'Standalone Sim'}</span>
+            <span>{backendLive ? 'Live MQTT & Edge AI Connected' : 'No fresh data - standalone sim'}</span>
             <span>|</span>
             <span className="mono" style={{ color: '#eaf2f8' }}>{clock}</span>
           </div>
