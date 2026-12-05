@@ -1,0 +1,68 @@
+:root {
+  --bg-deep: #050b14;
+  --bg-panel: rgba(13, 25, 40, 0.88);
+  --bg-card: #0b1624;
+  --border: #1c354d;
+  --text: #eaf2f8;
+  --muted: #7f98ac;
+  --cyan: #00d4ff;
+  --emerald: #10b981;
+  --amber: #f59e0b;
+  --orange: #f97316;
+  --danger: #ef4444;
+  --purple: #8b5cf6;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background:
+    radial-gradient(circle at 12% 8%, rgba(0, 212, 255, 0.09) 0%, transparent 40%),
+    radial-gradient(circle at 88% 90%, rgba(16, 185, 129, 0.08) 0%, transparent 45%),
+    var(--bg-deep);
+  color: var(--text);
+  font-family: 'Inter', sans-serif;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+.mono {
+  font-family: 'JetBrains Mono', monospace;
+}
+
+/* Custom Range Sliders */
+input[type='range'] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  background: #14283c;
+  border-radius: 999px;
+  outline: none;
+  cursor: pointer;
+}
+input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--cyan);
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 10px var(--cyan);
+  cursor: pointer;
+}
+input[type='range']:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+@keyframes pulseGlow {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.65; transform: scale(1.08); }
+}
+

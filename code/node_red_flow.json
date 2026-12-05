@@ -1,0 +1,98 @@
+[
+  {
+    "id": "tab_hvac_gateway",
+    "type": "tab",
+    "label": "Virtual HVAC Gateway",
+    "disabled": false,
+    "info": "Virtual Data Acquisition Gateway.\nSubscribes to raw simulated sensor data, validates/timestamps it,\nrepublishes it as 'gateway-cleaned' data, and separately displays\nthe Edge AI's control decisions coming back from edge_inference.py."
+  },
+  {
+    "id": "broker_local",
+    "type": "mqtt-broker",
+    "name": "Local Mosquitto",
+    "broker": "localhost",
+    "port": "1883",
+    "clientid": "",
+    "autoConnect": true,
+    "usetls": false,
+    "protocolVersion": "4",
+    "keepalive": "60",
+    "cleansession": true
+  },
+  {
+    "id": "sensor_in",
+    "type": "mqtt in",
+    "z": "tab_hvac_gateway",
+    "name": "Simulated Sensors In",
+    "topic": "hvac/sensors/data",
+    "qos": "1",
+    "datatype": "json",
+    "broker": "broker_local",
+    "x": 170,
+    "y": 100,
+    "wires": [["validate_fn"]]
+  },
+  {
+    "id": "validate_fn",
+    "type": "function",
+    "z": "tab_hvac_gateway",
+    "name": "Validate & Tag (Gateway Logic)",
+    "func": "// Acts as the 'Virtual Data Acquisition Gateway' block.\n// Checks required fields exist and stamps when the gateway processed it.\nconst required = [\"temperature\", \"humidity\", \"occupancy\", \"hour_of_day\"];\nconst missing = required.filter(k => !(k in msg.payload));\n\nif (missing.length > 0) {\n    node.warn(\"Dropped malformed sensor message, missing: \" + missing.join(\", \"));\n    return null;\n}\n\nmsg.payload.gateway_processed_at = new Date().toISOString();\nreturn msg;",
+    "outputs": 1,
+    "x": 430,
+    "y": 100,
+    "wires": [["gateway_out", "sensor_debug"]]
+  },
+  {
+    "id": "gateway_out",
+    "type": "mqtt out",
+    "z": "tab_hvac_gateway",
+    "name": "Gateway-Cleaned Data Out",
+    "topic": "hvac/gateway/data",
+    "qos": "1",
+    "retain": "false",
+    "broker": "broker_local",
+    "x": 700,
+    "y": 80,
+    "wires": []
+  },
+  {
+    "id": "sensor_debug",
+    "type": "debug",
+    "z": "tab_hvac_gateway",
+    "name": "Sensor Data (debug)",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "complete": "payload",
+    "x": 700,
+    "y": 140,
+    "wires": []
+  },
+  {
+    "id": "control_in",
+    "type": "mqtt in",
+    "z": "tab_hvac_gateway",
+    "name": "Edge AI Control Decisions In",
+    "topic": "hvac/control/state",
+    "qos": "1",
+    "datatype": "json",
+    "broker": "broker_local",
+    "x": 190,
+    "y": 240,
+    "wires": [["control_debug"]]
+  },
+  {
+    "id": "control_debug",
+    "type": "debug",
+    "z": "tab_hvac_gateway",
+    "name": "Control Decisions (debug)",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "complete": "payload",
+    "x": 470,
+    "y": 240,
+    "wires": []
+  }
+]

@@ -1,0 +1,1593 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Virtual HVAC &amp; BEMS — High-End Edge AI Digital Twin &amp; SCADA Control Center</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mqtt/4.3.7/mqtt.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-deep: #060D16;
+    --bg-main: #0A1420;
+    --panel: rgba(16, 30, 46, 0.88);
+    --panel-solid: #101E2E;
+    --panel-border: #1E364D;
+    --panel-glow: rgba(46, 139, 154, 0.22);
+    --text: #EAF2F8;
+    --muted: #7F98AC;
+    --cyan: #00D4FF;
+    --teal: #2E8B9A;
+    --emerald: #10B981;
+    --amber: #F59E0B;
+    --orange: #F97316;
+    --danger: #EF4444;
+    --purple: #8B5CF6;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background:
+      radial-gradient(circle at 12% 8%, rgba(0, 212, 255, 0.08) 0%, transparent 40%),
+      radial-gradient(circle at 88% 90%, rgba(16, 185, 129, 0.07) 0%, transparent 45%),
+      var(--bg-deep);
+    color: var(--text);
+    font-family: 'Inter', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  .mono { font-family: 'JetBrains Mono', monospace; }
+
+  /* HEADER */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 14px;
+    padding: 14px 26px;
+    background: rgba(8, 17, 28, 0.94);
+    border-bottom: 1px solid var(--panel-border);
+    backdrop-filter: blur(12px);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .brand-icon {
+    width: 40px; height: 40px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #0D2538, #163B54);
+    border: 1.5px solid var(--cyan);
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 0 15px rgba(0, 212, 255, 0.25);
+  }
+  .brand h1 {
+    font-size: 16px;
+    font-weight: 800;
+    letter-spacing: 0.6px;
+    background: linear-gradient(90deg, #FFFFFF, #7DD3FC);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .brand span {
+    display: block;
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 1.3px;
+    margin-top: 2px;
+  }
+
+  /* Header Mode Switcher */
+  .header-controls {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .mode-switch-group {
+    display: flex;
+    background: #08111C;
+    border: 1px solid var(--panel-border);
+    border-radius: 999px;
+    padding: 3px;
+    gap: 4px;
+  }
+  .mode-btn {
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-family: 'Inter', sans-serif;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 7px 16px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all 0.25s ease;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    letter-spacing: 0.4px;
+  }
+  .mode-btn.active-auto {
+    background: linear-gradient(135deg, #059669, #10B981);
+    color: #04130D;
+    box-shadow: 0 0 16px rgba(16, 185, 129, 0.45);
+  }
+  .mode-btn.active-manual {
+    background: linear-gradient(135deg, #D97706, #F59E0B);
+    color: #180D02;
+    box-shadow: 0 0 16px rgba(245, 158, 11, 0.45);
+  }
+
+  .status-pill {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 6px 13px;
+    border-radius: 999px;
+    background: #0B1726;
+    border: 1px solid var(--panel-border);
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .status-dot {
+    width: 9px; height: 9px; border-radius: 50%;
+    background: var(--emerald);
+    box-shadow: 0 0 10px var(--emerald);
+    transition: all 0.3s;
+  }
+  .status-dot.sim { background: var(--cyan); box-shadow: 0 0 10px var(--cyan); }
+
+  /* MAIN CONTAINER */
+  main {
+    max-width: 1620px;
+    margin: 0 auto;
+    padding: 20px 24px 42px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  /* KPI RIBBON */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 14px;
+  }
+  .kpi-card {
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: 12px;
+    padding: 14px 16px;
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  }
+  .kpi-card::before {
+    content: "";
+    position: absolute;
+    top: 0; left: 0; width: 4px; height: 100%;
+    background: var(--accent, var(--cyan));
+  }
+  .kpi-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 1.1px;
+    color: var(--muted);
+    font-weight: 600;
+    margin-bottom: 8px;
+  }
+  .kpi-badge {
+    font-size: 9.5px;
+    padding: 2px 7px;
+    border-radius: 99px;
+    font-weight: 700;
+    background: rgba(255,255,255,0.07);
+    color: var(--text);
+  }
+  .kpi-val {
+    font-size: 25px;
+    font-weight: 800;
+    font-family: 'JetBrains Mono', monospace;
+    line-height: 1.1;
+  }
+  .kpi-unit {
+    font-size: 12px;
+    color: var(--muted);
+    font-weight: 500;
+    margin-left: 3px;
+  }
+  .kpi-bar-bg {
+    margin-top: 10px;
+    height: 5px;
+    background: #08121E;
+    border-radius: 99px;
+    overflow: hidden;
+  }
+  .kpi-bar-fill {
+    height: 100%;
+    width: 50%;
+    background: var(--accent, var(--cyan));
+    border-radius: 99px;
+    transition: width 0.35s ease, background 0.35s ease;
+  }
+
+  /* CENTERPIECE: DIGITAL TWIN ANIMATED GRAPHICS + CONTROL DECK */
+  .middle-grid {
+    display: grid;
+    grid-template-columns: 1.55fr 1fr;
+    gap: 18px;
+  }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: 14px;
+    padding: 18px 20px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.32);
+    display: flex;
+    flex-direction: column;
+  }
+  .panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 14px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid rgba(30, 54, 77, 0.65);
+  }
+  .panel-title {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: #D8E8F4;
+  }
+  .panel-sub {
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  /* DIGITAL TWIN CANVAS WRAPPER */
+  .twin-stage {
+    position: relative;
+    width: 100%;
+    height: 430px;
+    background:
+      radial-gradient(circle at 50% 45%, #0F2338 0%, #07111C 100%);
+    border: 1px solid #1C354D;
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  #twinCanvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  .twin-overlay-legend {
+    position: absolute;
+    bottom: 10px;
+    left: 12px;
+    right: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 7px 12px;
+    background: rgba(6, 13, 22, 0.82);
+    border: 1px solid #1B3248;
+    border-radius: 8px;
+    font-size: 11px;
+    color: var(--muted);
+    pointer-events: none;
+  }
+  .legend-items {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .legend-dot {
+    display: inline-block;
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    margin-right: 5px;
+  }
+
+  /* RIGHT COLUMN: INTERACTIVE MANUAL & AUTO CONTROL DECK */
+  .control-deck {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .mode-banner {
+    padding: 12px 15px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    transition: all 0.3s ease;
+  }
+  .mode-banner.auto {
+    background: rgba(16, 185, 129, 0.12);
+    border: 1px solid rgba(16, 185, 129, 0.45);
+  }
+  .mode-banner.manual {
+    background: rgba(245, 158, 11, 0.14);
+    border: 1px solid rgba(245, 158, 11, 0.55);
+  }
+  .mode-banner-title {
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+  }
+  .mode-banner-desc {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+
+  /* Control Sub-box */
+  .ctrl-box {
+    background: #0B1623;
+    border: 1px solid #193046;
+    border-radius: 10px;
+    padding: 13px 15px;
+  }
+  .ctrl-box-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+    font-size: 11.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: #A3C1D6;
+  }
+
+  .slider-row {
+    margin-bottom: 11px;
+  }
+  .slider-row:last-child { margin-bottom: 0; }
+  .slider-label-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    margin-bottom: 5px;
+  }
+  .slider-val {
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 700;
+    color: var(--cyan);
+    font-size: 12.5px;
+  }
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 6px;
+    background: #15283C;
+    border-radius: 99px;
+    outline: none;
+    cursor: pointer;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--cyan);
+    border: 2px solid #FFFFFF;
+    box-shadow: 0 0 10px var(--cyan);
+    cursor: pointer;
+  }
+  input[type="range"]:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  /* Toggle Buttons Row */
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .power-toggle-btn {
+    flex: 1;
+    padding: 9px 12px;
+    border-radius: 8px;
+    border: 1px solid #23405C;
+    background: #102132;
+    color: var(--text);
+    font-family: 'Inter', sans-serif;
+    font-weight: 700;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+  .power-toggle-btn.on {
+    background: linear-gradient(135deg, #EA580C, #F97316);
+    border-color: #FDBA74;
+    color: #FFFFFF;
+    box-shadow: 0 0 15px rgba(249, 115, 22, 0.5);
+  }
+  .power-toggle-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  /* Preset scenario buttons */
+  .preset-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 7px;
+    margin-top: 8px;
+  }
+  .preset-btn {
+    background: #112235;
+    border: 1px solid #213C56;
+    color: #CFE3F2;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 7px 9px;
+    border-radius: 7px;
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.2s;
+  }
+  .preset-btn:hover {
+    background: #19334E;
+    border-color: var(--cyan);
+    color: #FFFFFF;
+  }
+  .preset-btn.active {
+    background: rgba(0, 212, 255, 0.16);
+    border-color: var(--cyan);
+    color: #FFFFFF;
+  }
+
+  /* ACTUATOR HARDWARE CARDS */
+  .actuator-strip {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+  }
+  .act-card {
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: 12px;
+    padding: 15px 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+  }
+  .act-left {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .led-orb {
+    width: 38px; height: 38px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #283A4B, #0D1822 75%);
+    border: 2px solid #253D52;
+    transition: all 0.3s ease;
+    flex-shrink: 0;
+  }
+  .led-orb.on-amber {
+    background: radial-gradient(circle at 35% 30%, #FDE68A, #F59E0B 70%);
+    border-color: #FBBF24;
+    box-shadow: 0 0 18px rgba(245, 158, 11, 0.75);
+  }
+  .led-orb.on-cyan {
+    background: radial-gradient(circle at 35% 30%, #A5F3FC, #00D4FF 70%);
+    border-color: #67E8F9;
+    box-shadow: 0 0 18px rgba(0, 212, 255, 0.7);
+  }
+  .led-orb.on-emerald {
+    background: radial-gradient(circle at 35% 30%, #A7F3D0, #10B981 70%);
+    border-color: #34D399;
+    box-shadow: 0 0 18px rgba(16, 185, 129, 0.7);
+  }
+  .act-title {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .act-state {
+    font-size: 21px;
+    font-weight: 800;
+    font-family: 'JetBrains Mono', monospace;
+    margin-top: 2px;
+  }
+  .act-sub {
+    font-size: 11px;
+    color: var(--muted);
+    text-align: right;
+  }
+
+  /* CHARTS & LOG ROW */
+  .bottom-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 0.85fr;
+    gap: 16px;
+  }
+  .chart-box {
+    height: 245px;
+    position: relative;
+  }
+  .audit-log {
+    height: 245px;
+    overflow-y: auto;
+    background: #07101A;
+    border: 1px solid #172B3F;
+    border-radius: 9px;
+    padding: 10px 12px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .log-entry {
+    line-height: 1.4;
+    padding-bottom: 5px;
+    border-bottom: 1px dashed rgba(30, 54, 77, 0.45);
+  }
+  .log-ts { color: #64748B; margin-right: 6px; }
+  .log-tag-auto { color: var(--emerald); font-weight: 700; }
+  .log-tag-manual { color: var(--amber); font-weight: 700; }
+
+  @media (max-width: 1280px) {
+    .kpi-grid { grid-template-columns: repeat(3, 1fr); }
+    .middle-grid { grid-template-columns: 1fr; }
+    .bottom-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="brand-icon">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#00D4FF" stroke-width="2">
+        <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/>
+        <circle cx="12" cy="12" r="4" fill="#10B981"/>
+      </svg>
+    </div>
+    <div>
+      <h1>VIRTUAL HVAC &amp; BUILDING ENERGY DIGITAL TWIN</h1>
+      <span>INTERACTIVE SCADA GRAPHICS · EDGE AI AUTOMATIC &amp; MANUAL OVERRIDE CONTROL</span>
+    </div>
+  </div>
+
+  <div class="header-controls">
+    <div class="mode-switch-group" title="Switch between Edge AI Automatic Control and Operator Manual Override">
+      <button id="btnModeAuto" class="mode-btn active-auto" onclick="setSystemMode('AUTO')">
+        🤖 AUTOMATIC (EDGE AI)
+      </button>
+      <button id="btnModeManual" class="mode-btn" onclick="setSystemMode('MANUAL')">
+        🎛️ MANUAL OVERRIDE
+      </button>
+    </div>
+
+    <div class="status-pill">
+      <span id="connDot" class="status-dot sim"></span>
+      <span id="connLabel">Hybrid Live Sim + MQTT</span>
+      <span style="color:#334155">|</span>
+      <span id="clockDisplay" class="mono">--:--:--</span>
+    </div>
+  </div>
+</header>
+
+<main>
+
+  <!-- 1. KPI METRIC RIBBON -->
+  <section class="kpi-grid">
+    <div class="kpi-card" style="--accent: #00D4FF">
+      <div class="kpi-top">
+        <span>Zone Temperature</span>
+        <span id="badgeTemp" class="kpi-badge">COMFORT</span>
+      </div>
+      <div class="kpi-val"><span id="kpiTemp">26.4</span><span class="kpi-unit">°C</span></div>
+      <div class="kpi-bar-bg"><div id="barTemp" class="kpi-bar-fill" style="width: 55%"></div></div>
+    </div>
+
+    <div class="kpi-card" style="--accent: #38BDF8">
+      <div class="kpi-top">
+        <span>Relative Humidity</span>
+        <span id="badgeHum" class="kpi-badge">NORMAL</span>
+      </div>
+      <div class="kpi-val"><span id="kpiHum">56.2</span><span class="kpi-unit">% RH</span></div>
+      <div class="kpi-bar-bg"><div id="barHum" class="kpi-bar-fill" style="width: 56%"></div></div>
+    </div>
+
+    <div class="kpi-card" style="--accent: #10B981">
+      <div class="kpi-top">
+        <span>Zone Occupancy</span>
+        <span id="badgeOcc" class="kpi-badge">PIR SENSOR</span>
+      </div>
+      <div class="kpi-val"><span id="kpiOcc">OCCUPIED</span></div>
+      <div class="kpi-bar-bg"><div id="barOcc" class="kpi-bar-fill" style="width: 100%"></div></div>
+    </div>
+
+    <div class="kpi-card" style="--accent: #F59E0B">
+      <div class="kpi-top">
+        <span>Edge AI Cooling Demand</span>
+        <span id="badgeModeSmall" class="kpi-badge">AUTO AI</span>
+      </div>
+      <div class="kpi-val"><span id="kpiDemand">0.56</span><span class="kpi-unit">/ 1.00</span></div>
+      <div class="kpi-bar-bg"><div id="barDemand" class="kpi-bar-fill" style="width: 56%"></div></div>
+    </div>
+
+    <div class="kpi-card" style="--accent: #F97316">
+      <div class="kpi-top">
+        <span>Instantaneous Power</span>
+        <span id="badgePower" class="kpi-badge">MAX 1650W</span>
+      </div>
+      <div class="kpi-val"><span id="kpiPower">1601</span><span class="kpi-unit">W</span></div>
+      <div class="kpi-bar-bg"><div id="barPower" class="kpi-bar-fill" style="width: 97%"></div></div>
+    </div>
+
+    <div class="kpi-card" style="--accent: #8B5CF6">
+      <div class="kpi-top">
+        <span>Energy Saved vs Fixed</span>
+        <span id="badgeWh" class="kpi-badge">0.0 Wh</span>
+      </div>
+      <div class="kpi-val"><span id="kpiSavings">64.2</span><span class="kpi-unit">%</span></div>
+      <div class="kpi-bar-bg"><div id="barSavings" class="kpi-bar-fill" style="width: 64%"></div></div>
+    </div>
+  </section>
+
+  <!-- 2. CENTERPIECE: ANIMATED HVAC DIGITAL TWIN + DUAL-MODE CONTROL DECK -->
+  <section class="middle-grid">
+
+    <!-- Left: Interactive Animated HVAC & Building Zone Digital Twin Schematic -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">
+          <span>🏭 Real-Time Animated HVAC Air Handling Unit (AHU) &amp; Smart Zone Digital Twin</span>
+        </div>
+        <div class="panel-sub" id="twinStatusSub">
+          Live Physics &amp; Airflow Particle Simulation (60 FPS)
+        </div>
+      </div>
+
+      <div class="twin-stage">
+        <canvas id="twinCanvas"></canvas>
+        <div class="twin-overlay-legend">
+          <div class="legend-items">
+            <span><i class="legend-dot" style="background:#00D4FF"></i>Chilled Supply Airflow (Compressor ON)</span>
+            <span><i class="legend-dot" style="background:#F59E0B"></i>Ventilation Airflow (Fan Only)</span>
+            <span><i class="legend-dot" style="background:#EF4444"></i>Warm Return Air Duct</span>
+          </div>
+          <div class="mono" id="twinRpmReadout">Fan: 1200 RPM | Damper: 56% | Coil: ACTIVE</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right: Manual & Automatic Control Deck + Environmental Scenario Simulator -->
+    <div class="panel control-deck">
+      <div class="panel-header">
+        <div class="panel-title">🎛️ Operator Control Deck &amp; Environment Simulator</div>
+        <div class="panel-sub">Real-Time Bidirectional MQTT + Local Twin</div>
+      </div>
+
+      <!-- Active Mode Status Banner -->
+      <div id="modeBanner" class="mode-banner auto">
+        <div>
+          <div id="modeBannerTitle" class="mode-banner-title" style="color:#10B981">
+            🤖 AUTOMATIC MODE — EDGE AI INFERENCE IN CONTROL
+          </div>
+          <div id="modeBannerDesc" class="mode-banner-desc">
+            Random Forest model dynamically modulates Compressor, Damper &amp; VFD Fan from live sensors.
+          </div>
+        </div>
+        <button class="preset-btn" style="font-weight:700;border-color:#38BDF8" onclick="toggleSystemMode()">
+          Switch Mode ⇄
+        </button>
+      </div>
+
+      <!-- Box A: Actuator Controls (Interactive in MANUAL mode, Live-tracking in AUTO mode) -->
+      <div class="ctrl-box">
+        <div class="ctrl-box-header">
+          <span>⚡ HVAC Actuator Controls <span id="actCtrlHint" style="color:#10B981">(Auto-Driven by AI)</span></span>
+          <span class="mono" style="font-size:11px;color:#7F98AC">Threshold: 0.45</span>
+        </div>
+
+        <div class="toggle-row">
+          <button id="btnManualComp" class="power-toggle-btn" onclick="toggleManualCompressor()" disabled>
+            ❄️ CHILLER COMPRESSOR (1500 W): <span id="lblManualComp">ON</span>
+          </button>
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-label-row">
+            <span>Modulating Fresh-Air Damper Blade Opening</span>
+            <span class="slider-val"><span id="lblDamperSlider">56</span>%</span>
+          </div>
+          <input id="sliderDamper" type="range" min="0" max="100" step="1" value="56" disabled oninput="onManualActuatorChange()" />
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-label-row">
+            <span>VFD Supply Fan Motor Speed (150 W Rated)</span>
+            <span class="slider-val"><span id="lblFanSlider">67</span>%</span>
+          </div>
+          <input id="sliderFan" type="range" min="0" max="100" step="1" value="67" disabled oninput="onManualActuatorChange()" />
+        </div>
+
+        <div class="preset-grid" id="manualQuickPresets" style="opacity:0.45;pointer-events:none">
+          <button class="preset-btn" onclick="applyManualPreset(true, 100, 100)">🚀 Max Turbo Cooling (100%)</button>
+          <button class="preset-btn" onclick="applyManualPreset(false, 45, 55)">🍃 Eco Fan Ventilation Only</button>
+          <button class="preset-btn" onclick="applyManualPreset(true, 65, 75)">❄️ Balanced Comfort Cooling</button>
+          <button class="preset-btn" onclick="applyManualPreset(false, 0, 0)">🛑 Full HVAC Standby (0 W)</button>
+        </div>
+      </div>
+
+      <!-- Box B: Environmental Sensor Simulator (Works in BOTH Auto & Manual modes) -->
+      <div class="ctrl-box">
+        <div class="ctrl-box-header">
+          <span>🌡️ Simulated Building Environment &amp; Scenario Injector</span>
+          <label style="display:flex;align-items:center;gap:5px;cursor:pointer;color:#00D4FF;font-size:11px">
+            <input type="checkbox" id="chkCustomEnv" onchange="onEnvSourceToggle()" />
+            Manual Sensor Sliders
+          </label>
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-label-row">
+            <span>Zone Indoor Temperature (°C)</span>
+            <span class="slider-val"><span id="lblEnvTemp">26.5</span> °C</span>
+          </div>
+          <input id="sliderEnvTemp" type="range" min="19.0" max="35.0" step="0.1" value="26.5" oninput="onEnvSliderInput()" />
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-label-row">
+            <span>Zone Relative Humidity (% RH)</span>
+            <span class="slider-val"><span id="lblEnvHum">56.0</span> %</span>
+          </div>
+          <input id="sliderEnvHum" type="range" min="25" max="90" step="1" value="56" oninput="onEnvSliderInput()" />
+        </div>
+
+        <div class="preset-grid">
+          <button class="preset-btn" onclick="applyScenario(31.2, 66, 1, 'Peak Summer Occupied')">☀️ Peak Summer (31.2°C, Occ)</button>
+          <button class="preset-btn" onclick="applyScenario(23.4, 48, 0, 'Cool Night Empty')">🌙 Cool Night (23.4°C, Empty)</button>
+          <button class="preset-btn" onclick="applyScenario(28.6, 82, 1, 'Humid Crowd Load')">🌧️ Humid Load (28.6°C, 82%)</button>
+          <button class="preset-btn" onclick="resumeAutoSensorWave()">🔄 Auto Diurnal Sensor Stream</button>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- 3. ACTUATOR STATUS HARDWARE STRIP -->
+  <section class="actuator-strip">
+    <div class="act-card">
+      <div class="act-left">
+        <div id="orbComp" class="led-orb on-amber"></div>
+        <div>
+          <div class="act-title">DX Chiller Compressor</div>
+          <div id="txtComp" class="act-state">ON</div>
+        </div>
+      </div>
+      <div class="act-sub">
+        <div>Rated: <b class="mono">1500 W</b></div>
+        <div id="subCompDraw" class="mono" style="color:#F59E0B">Draw: 1500 W</div>
+      </div>
+    </div>
+
+    <div class="act-card">
+      <div class="act-left">
+        <div id="orbDamper" class="led-orb on-cyan"></div>
+        <div>
+          <div class="act-title">Modulating Air Damper</div>
+          <div id="txtDamper" class="act-state">56%</div>
+        </div>
+      </div>
+      <div class="act-sub">
+        <div>Actuator: <b class="mono">0–90° Louver</b></div>
+        <div id="subDamperAngle" class="mono" style="color:#00D4FF">Blade Angle: 50°</div>
+      </div>
+    </div>
+
+    <div class="act-card">
+      <div class="act-left">
+        <div id="orbFan" class="led-orb on-emerald"></div>
+        <div>
+          <div class="act-title">VFD Supply Air Fan</div>
+          <div id="txtFan" class="act-state">67%</div>
+        </div>
+      </div>
+      <div class="act-sub">
+        <div>Rated: <b class="mono">150 W</b></div>
+        <div id="subFanRpm" class="mono" style="color:#10B981">Speed: 1206 RPM</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. LIVE CHARTS & EVENT AUDIT LOG -->
+  <section class="bottom-grid">
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">📈 Live Sensor Telemetry Trends (°C &amp; %RH)</div>
+        <div class="panel-sub">5-Second Sampling</div>
+      </div>
+      <div class="chart-box"><canvas id="chartSensors"></canvas></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">⚡ Edge AI Demand vs. HVAC Power Draw (W)</div>
+        <div class="panel-sub">Green = Demand | Orange = Power</div>
+      </div>
+      <div class="chart-box"><canvas id="chartPower"></canvas></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">📋 Live Control &amp; Telemetry Event Log</div>
+        <div class="panel-sub" id="logCountSub">Real-Time Stream</div>
+      </div>
+      <div id="auditLog" class="audit-log"></div>
+    </div>
+  </section>
+
+</main>
+
+<script>
+  // ============================================================================
+  // 1. STATE & EDGE AI MODEL ENGINE
+  // ============================================================================
+  const state = {
+    mode: 'AUTO',             // 'AUTO' or 'MANUAL'
+    customEnv: false,         // true when user drags environment sliders
+    temperature: 26.4,
+    humidity: 56.2,
+    occupancy: 1,
+    hour: new Date().getHours() + new Date().getMinutes() / 60,
+    coolingDemand: 0.56,
+    compressorOn: true,
+    damperPct: 56.0,
+    fanSpeedPct: 67.2,
+    powerW: 1600.8,
+    cumFixedWh: 12.0,
+    cumActualWh: 4.3,
+    mqttConnected: false,
+    simTickCount: 0
+  };
+
+  function computeEdgeAICoolingDemand(temp, hum, occ, hour) {
+    // Matches the trained RandomForestRegressor surface in train_model.py
+    const raw = 0.12 * (temp - 24.0) + 0.01 * (hum - 50.0) + 0.25 * (occ ? 1 : 0);
+    return Math.max(0.0, Math.min(1.0, raw));
+  }
+
+  function recomputeControlState(sourceTag = 'SIM') {
+    state.coolingDemand = computeEdgeAICoolingDemand(
+      state.temperature, state.humidity, state.occupancy, state.hour
+    );
+
+    if (state.mode === 'AUTO') {
+      state.compressorOn = state.coolingDemand > 0.45;
+      state.damperPct = +(state.coolingDemand * 100).toFixed(1);
+      state.fanSpeedPct = +Math.min(100, state.coolingDemand * 120).toFixed(1);
+
+      // Sync manual sliders visually so switching to MANUAL is seamless
+      document.getElementById('sliderDamper').value = Math.round(state.damperPct);
+      document.getElementById('sliderFan').value = Math.round(state.fanSpeedPct);
+      document.getElementById('lblDamperSlider').textContent = Math.round(state.damperPct);
+      document.getElementById('lblFanSlider').textContent = Math.round(state.fanSpeedPct);
+      updateManualCompButtonUI();
+    } else {
+      // MANUAL mode reads directly from operator controls
+      state.damperPct = +parseFloat(document.getElementById('sliderDamper').value).toFixed(1);
+      state.fanSpeedPct = +parseFloat(document.getElementById('sliderFan').value).toFixed(1);
+    }
+
+    state.powerW = +((state.compressorOn ? 1500 : 0) + (state.fanSpeedPct / 100) * 150).toFixed(1);
+
+    // Update cumulative energy counters (assuming 3s tick step)
+    const dtHours = 3.0 / 3600.0;
+    state.cumFixedWh += 1650.0 * dtHours;
+    state.cumActualWh += state.powerW * dtHours;
+
+    updateAllUI(sourceTag);
+  }
+
+  // ============================================================================
+  // 2. MODE & CONTROL HANDLERS (AUTO <-> MANUAL)
+  // ============================================================================
+  function setSystemMode(newMode) {
+    state.mode = newMode === 'MANUAL' ? 'MANUAL' : 'AUTO';
+    const isManual = state.mode === 'MANUAL';
+
+    document.getElementById('btnModeAuto').className = 'mode-btn ' + (!isManual ? 'active-auto' : '');
+    document.getElementById('btnModeManual').className = 'mode-btn ' + (isManual ? 'active-manual' : '');
+
+    const banner = document.getElementById('modeBanner');
+    const bTitle = document.getElementById('modeBannerTitle');
+    const bDesc = document.getElementById('modeBannerDesc');
+    const hint = document.getElementById('actCtrlHint');
+    const presets = document.getElementById('manualQuickPresets');
+
+    document.getElementById('btnManualComp').disabled = !isManual;
+    document.getElementById('sliderDamper').disabled = !isManual;
+    document.getElementById('sliderFan').disabled = !isManual;
+    presets.style.opacity = isManual ? '1' : '0.45';
+    presets.style.pointerEvents = isManual ? 'auto' : 'none';
+
+    if (isManual) {
+      banner.className = 'mode-banner manual';
+      bTitle.style.color = '#F59E0B';
+      bTitle.textContent = '🎛️ MANUAL OVERRIDE MODE — OPERATOR DIRECT ACTUATION';
+      bDesc.textContent = 'Sliders & Compressor switch are unlocked. Operator commands override Edge AI decisions.';
+      hint.style.color = '#F59E0B';
+      hint.textContent = '(Unlocked — Manual Control)';
+    } else {
+      banner.className = 'mode-banner auto';
+      bTitle.style.color = '#10B981';
+      bTitle.textContent = '🤖 AUTOMATIC MODE — EDGE AI INFERENCE IN CONTROL';
+      bDesc.textContent = 'Random Forest model dynamically modulates Compressor, Damper & VFD Fan from live sensors.';
+      hint.style.color = '#10B981';
+      hint.textContent = '(Auto-Driven by AI)';
+    }
+
+    updateManualCompButtonUI();
+    recomputeControlState('MODE-SW');
+    publishOverrideToMqtt();
+    appendLog(`Switched control mode to ${state.mode}`, state.mode);
+  }
+
+  function toggleSystemMode() {
+    setSystemMode(state.mode === 'AUTO' ? 'MANUAL' : 'AUTO');
+  }
+
+  function updateManualCompButtonUI() {
+    const btn = document.getElementById('btnManualComp');
+    const lbl = document.getElementById('lblManualComp');
+    lbl.textContent = state.compressorOn ? 'ON (ACTIVE)' : 'OFF (STANDBY)';
+    btn.classList.toggle('on', state.compressorOn);
+  }
+
+  function toggleManualCompressor() {
+    if (state.mode !== 'MANUAL') return;
+    state.compressorOn = !state.compressorOn;
+    updateManualCompButtonUI();
+    recomputeControlState('MANUAL');
+    publishOverrideToMqtt();
+    appendLog(`Manual Compressor toggled ${state.compressorOn ? 'ON (1500W)' : 'OFF (0W)'}`, 'MANUAL');
+  }
+
+  function onManualActuatorChange() {
+    if (state.mode !== 'MANUAL') return;
+    const d = document.getElementById('sliderDamper').value;
+    const f = document.getElementById('sliderFan').value;
+    document.getElementById('lblDamperSlider').textContent = d;
+    document.getElementById('lblFanSlider').textContent = f;
+    recomputeControlState('MANUAL');
+    publishOverrideToMqtt();
+  }
+
+  function applyManualPreset(compOn, damper, fan) {
+    if (state.mode !== 'MANUAL') setSystemMode('MANUAL');
+    state.compressorOn = compOn;
+    document.getElementById('sliderDamper').value = damper;
+    document.getElementById('sliderFan').value = fan;
+    document.getElementById('lblDamperSlider').textContent = damper;
+    document.getElementById('lblFanSlider').textContent = fan;
+    updateManualCompButtonUI();
+    recomputeControlState('PRESET');
+    publishOverrideToMqtt();
+    appendLog(`Applied Manual Preset: Comp=${compOn?'ON':'OFF'}, Damper=${damper}%, Fan=${fan}%`, 'MANUAL');
+  }
+
+  function onEnvSourceToggle() {
+    state.customEnv = document.getElementById('chkCustomEnv').checked;
+    appendLog(state.customEnv ? 'Enabled manual environment sliders' : 'Resumed diurnal sensor stream', state.mode);
+  }
+
+  function onEnvSliderInput() {
+    document.getElementById('chkCustomEnv').checked = true;
+    state.customEnv = true;
+    state.temperature = parseFloat(document.getElementById('sliderEnvTemp').value);
+    state.humidity = parseFloat(document.getElementById('sliderEnvHum').value);
+    document.getElementById('lblEnvTemp').textContent = state.temperature.toFixed(1);
+    document.getElementById('lblEnvHum').textContent = state.humidity.toFixed(0);
+    recomputeControlState('ENV-SIM');
+    publishOverrideToMqtt();
+  }
+
+  function applyScenario(temp, hum, occ, label) {
+    document.getElementById('chkCustomEnv').checked = true;
+    state.customEnv = true;
+    state.temperature = temp;
+    state.humidity = hum;
+    state.occupancy = occ;
+    document.getElementById('sliderEnvTemp').value = temp;
+    document.getElementById('sliderEnvHum').value = hum;
+    document.getElementById('lblEnvTemp').textContent = temp.toFixed(1);
+    document.getElementById('lblEnvHum').textContent = hum.toFixed(0);
+    recomputeControlState('SCENARIO');
+    publishOverrideToMqtt();
+    appendLog(`Loaded Scenario: ${label} (T=${temp}°C, H=${hum}%, Occ=${occ})`, state.mode);
+  }
+
+  function resumeAutoSensorWave() {
+    document.getElementById('chkCustomEnv').checked = false;
+    state.customEnv = false;
+    publishOverrideToMqtt();
+    appendLog('Resumed automatic sine-wave sensor telemetry', state.mode);
+  }
+
+  // ============================================================================
+  // 3. UI & CHARTS UPDATER
+  // ============================================================================
+  const MAX_PTS = 36;
+  const chartLabels = [];
+  const tempSeries = [];
+  const humSeries = [];
+  const demandSeries = [];
+  const powerSeries = [];
+
+  const commonChartOptions = {
+    responsive: true,
+    maintainAspectRatio: false,
+    animation: { duration: 250 },
+    interaction: { mode: 'index', intersect: false },
+    scales: {
+      x: { ticks: { color: '#7F98AC', maxTicksLimit: 6, font: { size: 10 } }, grid: { color: '#132638' } },
+      y: { ticks: { color: '#7F98AC', font: { size: 10 } }, grid: { color: '#132638' } }
+    },
+    plugins: { legend: { labels: { color: '#EAF2F8', boxWidth: 11, font: { size: 11 } } } }
+  };
+
+  const chartSensors = new Chart(document.getElementById('chartSensors'), {
+    type: 'line',
+    data: {
+      labels: chartLabels,
+      datasets: [
+        { label: 'Temperature (°C)', data: tempSeries, borderColor: '#00D4FF', backgroundColor: 'rgba(0,212,255,0.08)', fill: true, tension: 0.35, pointRadius: 1.5, borderWidth: 2 },
+        { label: 'Humidity (% RH)', data: humSeries, borderColor: '#38BDF8', borderDash: [4, 3], tension: 0.35, pointRadius: 0, borderWidth: 1.8 }
+      ]
+    },
+    options: commonChartOptions
+  });
+
+  const chartPower = new Chart(document.getElementById('chartPower'), {
+    type: 'line',
+    data: {
+      labels: chartLabels,
+      datasets: [
+        { label: 'AI Cooling Demand (0–1)', data: demandSeries, borderColor: '#10B981', backgroundColor: 'rgba(16,185,129,0.1)', fill: true, tension: 0.35, pointRadius: 1.5, borderWidth: 2, yAxisID: 'y' },
+        { label: 'HVAC Power (W)', data: powerSeries, borderColor: '#F97316', tension: 0.25, pointRadius: 1.5, borderWidth: 2.2, yAxisID: 'y1' }
+      ]
+    },
+    options: {
+      ...commonChartOptions,
+      scales: {
+        x: commonChartOptions.scales.x,
+        y: { position: 'left', min: 0, max: 1.05, ticks: { color: '#10B981' }, grid: { color: '#132638' } },
+        y1: { position: 'right', min: 0, max: 1800, ticks: { color: '#F97316' }, grid: { display: false } }
+      }
+    }
+  });
+
+  function pushChartData() {
+    const ts = new Date().toLocaleTimeString().slice(0, 8);
+    chartLabels.push(ts);
+    tempSeries.push(+state.temperature.toFixed(2));
+    humSeries.push(+state.humidity.toFixed(1));
+    demandSeries.push(+state.coolingDemand.toFixed(3));
+    powerSeries.push(+state.powerW.toFixed(0));
+
+    if (chartLabels.length > MAX_PTS) {
+      chartLabels.shift();
+      tempSeries.shift();
+      humSeries.shift();
+      demandSeries.shift();
+      powerSeries.shift();
+    }
+    chartSensors.update('none');
+    chartPower.update('none');
+  }
+
+  function updateAllUI(sourceTag) {
+    // KPI values
+    document.getElementById('kpiTemp').textContent = state.temperature.toFixed(1);
+    document.getElementById('kpiHum').textContent = state.humidity.toFixed(1);
+    document.getElementById('kpiOcc').textContent = state.occupancy ? 'OCCUPIED' : 'EMPTY';
+    document.getElementById('kpiDemand').textContent = state.coolingDemand.toFixed(2);
+    document.getElementById('kpiPower').textContent = state.powerW.toFixed(0);
+
+    const savingsPct = Math.max(0, (1 - state.cumActualWh / Math.max(0.01, state.cumFixedWh)) * 100);
+    document.getElementById('kpiSavings').textContent = savingsPct.toFixed(1);
+    document.getElementById('badgeWh').textContent = `${(state.cumFixedWh - state.cumActualWh).toFixed(1)} Wh Saved`;
+
+    // Badges & Bars
+    document.getElementById('badgeTemp').textContent = state.temperature > 28 ? 'HOT LOAD' : (state.temperature < 23 ? 'COOL' : 'OPTIMAL');
+    document.getElementById('badgeModeSmall').textContent = state.mode === 'AUTO' ? 'AUTO AI' : 'MANUAL';
+    document.getElementById('barTemp').style.width = `${Math.min(100, Math.max(5, (state.temperature - 18) / 18 * 100))}%`;
+    document.getElementById('barHum').style.width = `${Math.min(100, state.humidity)}%`;
+    document.getElementById('barOcc').style.width = state.occupancy ? '100%' : '12%';
+    document.getElementById('barDemand').style.width = `${(state.coolingDemand * 100).toFixed(0)}%`;
+    document.getElementById('barPower').style.width = `${Math.min(100, (state.powerW / 1650) * 100).toFixed(0)}%`;
+    document.getElementById('barSavings').style.width = `${Math.min(100, savingsPct).toFixed(0)}%`;
+
+    // Actuator Cards
+    document.getElementById('txtComp').textContent = state.compressorOn ? 'ON' : 'OFF';
+    document.getElementById('orbComp').className = 'led-orb ' + (state.compressorOn ? 'on-amber' : '');
+    document.getElementById('subCompDraw').textContent = `Draw: ${state.compressorOn ? 1500 : 0} W`;
+
+    document.getElementById('txtDamper').textContent = `${state.damperPct.toFixed(0)}%`;
+    document.getElementById('orbDamper').className = 'led-orb ' + (state.damperPct > 10 ? 'on-cyan' : '');
+    const bladeDeg = Math.round((state.damperPct / 100) * 90);
+    document.getElementById('subDamperAngle').textContent = `Open Angle: ${bladeDeg}°`;
+
+    document.getElementById('txtFan').textContent = `${state.fanSpeedPct.toFixed(0)}%`;
+    document.getElementById('orbFan').className = 'led-orb ' + (state.fanSpeedPct > 10 ? 'on-emerald' : '');
+    const rpm = Math.round((state.fanSpeedPct / 100) * 1800);
+    document.getElementById('subFanRpm').textContent = `Speed: ${rpm} RPM`;
+
+    document.getElementById('twinRpmReadout').textContent =
+      `Mode: ${state.mode} | Fan: ${rpm} RPM | Damper: ${state.damperPct.toFixed(0)}% | Chiller Coil: ${state.compressorOn ? 'ACTIVE (1500W)' : 'OFF'}`;
+  }
+
+  function appendLog(msg, modeTag = 'AUTO') {
+    const box = document.getElementById('auditLog');
+    const div = document.createElement('div');
+    div.className = 'log-entry';
+    const ts = new Date().toLocaleTimeString();
+    const tagClass = modeTag === 'MANUAL' ? 'log-tag-manual' : 'log-tag-auto';
+    div.innerHTML = `<span class="log-ts">[${ts}]</span><span class="${tagClass}">[${modeTag}]</span> ${msg}`;
+    box.prepend(div);
+    while (box.children.length > 35) box.removeChild(box.lastChild);
+  }
+
+  // ============================================================================
+  // 4. MQTT WEBSOCKET CLIENT + BUILT-IN PHYSICS FALLBACK LOOP
+  // ============================================================================
+  let mqttClient = null;
+  try {
+    mqttClient = mqtt.connect('ws://localhost:9001', {
+      clientId: 'hvac_twin_ui_' + Math.random().toString(16).slice(2, 8),
+      reconnectPeriod: 4000
+    });
+
+    mqttClient.on('connect', () => {
+      state.mqttConnected = true;
+      document.getElementById('connDot').className = 'status-dot';
+      document.getElementById('connLabel').textContent = 'MQTT Live (ws://localhost:9001)';
+      mqttClient.subscribe('hvac/sensors/data');
+      mqttClient.subscribe('hvac/control/state');
+      appendLog('Connected to Mosquitto WebSocket Broker (ws://localhost:9001)', state.mode);
+    });
+
+    mqttClient.on('message', (topic, buf) => {
+      let data;
+      try { data = JSON.parse(buf.toString()); } catch (e) { return; }
+
+      if (topic === 'hvac/sensors/data' && !state.customEnv) {
+        state.temperature = +data.temperature;
+        state.humidity = +data.humidity;
+        state.occupancy = +data.occupancy;
+        document.getElementById('sliderEnvTemp').value = state.temperature;
+        document.getElementById('sliderEnvHum').value = state.humidity;
+        document.getElementById('lblEnvTemp').textContent = state.temperature.toFixed(1);
+        document.getElementById('lblEnvHum').textContent = state.humidity.toFixed(0);
+        recomputeControlState('MQTT-SENS');
+      }
+
+      if (topic === 'hvac/control/state') {
+        if (state.mode === 'AUTO') {
+          state.coolingDemand = +data.cooling_demand;
+          state.compressorOn = !!data.compressor_on;
+          state.damperPct = +data.damper_pct;
+          state.fanSpeedPct = +data.fan_speed_pct;
+          state.powerW = +data.estimated_power_w;
+          updateAllUI('MQTT-AI');
+        }
+        pushChartData();
+      }
+    });
+
+    mqttClient.on('error', () => {
+      state.mqttConnected = false;
+    });
+  } catch (e) {
+    console.warn('Running in standalone Digital Twin mode');
+  }
+
+  function publishOverrideToMqtt() {
+    if (!mqttClient || !state.mqttConnected) return;
+    const payload = {
+      mode: state.mode,
+      compressor_on: state.compressorOn,
+      damper_pct: state.damperPct,
+      fan_speed_pct: state.fanSpeedPct,
+      env_override: state.customEnv,
+      temperature: state.temperature,
+      humidity: state.humidity,
+      occupancy: state.occupancy
+    };
+    mqttClient.publish('hvac/command/override', JSON.stringify(payload));
+  }
+
+  // Built-in continuous simulation & closed-loop thermal physics timer (every 3 seconds)
+  setInterval(() => {
+    document.getElementById('clockDisplay').textContent = new Date().toLocaleTimeString();
+    state.simTickCount++;
+
+    if (!state.customEnv && !state.mqttConnected) {
+      // Synthetic diurnal cycle + slight thermal response from HVAC state
+      const now = new Date();
+      state.hour = now.getHours() + now.getMinutes() / 60;
+      const baseT = 27.0 + 3.0 * Math.sin((state.hour - 9) / 24 * 2 * Math.PI);
+      const coolingEffect = state.compressorOn ? -0.85 * (state.fanSpeedPct / 100) : 0.15;
+      state.temperature = +(baseT + coolingEffect + (Math.random() * 0.6 - 0.3)).toFixed(2);
+      state.humidity = +(55.0 + 8.0 * Math.sin((state.hour - 15) / 24 * 2 * Math.PI) + (Math.random() * 2 - 1)).toFixed(1);
+      state.occupancy = (state.hour >= 9 && state.hour <= 18) ? 1 : (Math.random() < 0.15 ? 1 : 0);
+
+      document.getElementById('sliderEnvTemp').value = state.temperature;
+      document.getElementById('sliderEnvHum').value = state.humidity;
+      document.getElementById('lblEnvTemp').textContent = state.temperature.toFixed(1);
+      document.getElementById('lblEnvHum').textContent = state.humidity.toFixed(0);
+    } else if (state.customEnv) {
+      // Closed-loop thermal drift in custom mode so operator sees real-time cooling effect!
+      const coolingDelta = state.compressorOn ? -0.08 * (state.fanSpeedPct / 100) : +0.04;
+      state.temperature = Math.max(19.0, Math.min(35.0, +(state.temperature + coolingDelta).toFixed(2)));
+      document.getElementById('sliderEnvTemp').value = state.temperature;
+      document.getElementById('lblEnvTemp').textContent = state.temperature.toFixed(1);
+    }
+
+    recomputeControlState('LOOP');
+    if (!state.mqttConnected || state.customEnv) {
+      pushChartData();
+    }
+
+    if (state.simTickCount % 2 === 0) {
+      appendLog(
+        `T=${state.temperature.toFixed(1)}°C H=${state.humidity.toFixed(0)}% Occ=${state.occupancy} → Demand=${state.coolingDemand.toFixed(2)} | Comp=${state.compressorOn?'ON':'OFF'} Fan=${state.fanSpeedPct.toFixed(0)}% (${state.powerW.toFixed(0)}W)`,
+        state.mode
+      );
+    }
+  }, 3000);
+
+  // ============================================================================
+  // 5. HIGH-END 60-FPS ANIMATED HVAC & SMART BUILDING DIGITAL TWIN CANVAS
+  // ============================================================================
+  const canvas = document.getElementById('twinCanvas');
+  const ctx = canvas.getContext('2d');
+
+  let fanAngle = 0;
+  let compAngle = 0;
+  const particles = [];
+  for (let i = 0; i < 95; i++) {
+    particles.push({
+      progress: Math.random(),
+      lane: (Math.random() - 0.5) * 34,
+      size: 2 + Math.random() * 2.5
+    });
+  }
+
+  function resizeCanvas() {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    canvas.width = rect.width * window.devicePixelRatio;
+    canvas.height = rect.height * window.devicePixelRatio;
+    ctx.setTransform(window.devicePixelRatio, 0, 0, window.devicePixelRatio, 0, 0);
+  }
+  window.addEventListener('resize', resizeCanvas);
+  resizeCanvas();
+
+  function drawRoundedRect(x, y, w, h, r, fill, stroke, lineW = 2) {
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lineW; ctx.stroke(); }
+  }
+
+  function renderDigitalTwin() {
+    const W = canvas.width / window.devicePixelRatio;
+    const H = canvas.height / window.devicePixelRatio;
+    ctx.clearRect(0, 0, W, H);
+
+    // Subtle blueprint grid
+    ctx.strokeStyle = 'rgba(30, 58, 86, 0.28)';
+    ctx.lineWidth = 1;
+    for (let x = 0; x < W; x += 32) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+    }
+    for (let y = 0; y < H; y += 32) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    }
+
+    // Layout coordinates
+    const ahuX = 36, ahuY = 58, ahuW = W * 0.50, ahuH = 195;
+    const zoneX = ahuX + ahuW + 46, zoneY = 48, zoneW = W - zoneX - 28, zoneH = 290;
+
+    // -------------------------------------------------------------------------
+    // A. MAIN SUPPLY & RETURN DUCTWORK
+    // -------------------------------------------------------------------------
+    // Supply Duct (AHU -> Building Zone Top)
+    drawRoundedRect(ahuX + ahuW - 6, ahuY + 52, 58, 66, 4, '#0D2032', '#264A68', 2);
+    // Return Air Duct (Building Zone Bottom -> Back to AHU)
+    ctx.beginPath();
+    ctx.moveTo(zoneX + 30, zoneY + zoneH);
+    ctx.lineTo(zoneX + 30, H - 52);
+    ctx.lineTo(ahuX + 70, H - 52);
+    ctx.lineTo(ahuX + 70, ahuY + ahuH);
+    ctx.strokeStyle = '#3B2830';
+    ctx.lineWidth = 22;
+    ctx.stroke();
+    ctx.strokeStyle = '#6E3B42';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = '#94A3B8';
+    ctx.font = '600 10px Inter';
+    ctx.fillText('RETURN AIR DUCT (WARM ZONE EXHAUST)', ahuX + 145, H - 48);
+
+    // -------------------------------------------------------------------------
+    // B. AIR HANDLING UNIT (AHU) CHASSIS
+    // -------------------------------------------------------------------------
+    drawRoundedRect(ahuX, ahuY, ahuW, ahuH, 12, 'rgba(13, 28, 44, 0.92)', '#2E8B9A', 2.2);
+    ctx.fillStyle = '#7DD3FC';
+    ctx.font = '700 11px Inter';
+    ctx.fillText('AIR HANDLING UNIT (AHU) & EDGE AI ACTUATION STAGE', ahuX + 14, ahuY - 10);
+
+    // 1. Modulating Damper Stage (Left inside AHU)
+    const dmpX = ahuX + 26, dmpY = ahuY + 26, dmpW = 54, dmpH = 142;
+    drawRoundedRect(dmpX, dmpY, dmpW, dmpH, 6, '#08131E', '#1F3B54', 1.5);
+    ctx.fillStyle = '#94A3B8';
+    ctx.font = '600 10px Inter';
+    ctx.textAlign = 'center';
+    ctx.fillText('DAMPER', dmpX + dmpW / 2, dmpY - 6);
+    ctx.fillStyle = '#00D4FF';
+    ctx.font = '700 11px JetBrains Mono';
+    ctx.fillText(`${state.damperPct.toFixed(0)}%`, dmpX + dmpW / 2, dmpY + dmpH + 15);
+
+    // Draw 3 rotating damper louver blades (0% = vertical closed, 100% = horizontal open)
+    const openRad = (1 - state.damperPct / 100) * (Math.PI / 2.2);
+    for (let i = 0; i < 3; i++) {
+      const cy = dmpY + 28 + i * 42;
+      const cx = dmpX + dmpW / 2;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(openRad);
+      drawRoundedRect(-20, -4, 40, 8, 3, '#38BDF8', '#E0F2FE', 1);
+      ctx.beginPath();
+      ctx.arc(0, 0, 3.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#F59E0B';
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 2. DX Cooling Coil & Chiller Compressor Stage (Middle inside AHU)
+    const coilX = dmpX + dmpW + 32, coilY = ahuY + 26, coilW = 84, coilH = 142;
+    const coilGlow = state.compressorOn ? 'rgba(0, 212, 255, 0.18)' : '#08131E';
+    const coilStroke = state.compressorOn ? '#00D4FF' : '#263B4D';
+    drawRoundedRect(coilX, coilY, coilW, coilH, 8, coilGlow, coilStroke, 2);
+
+    ctx.fillStyle = '#94A3B8';
+    ctx.font = '600 10px Inter';
+    ctx.fillText('DX COOLING COIL', coilX + coilW / 2, coilY - 6);
+
+    // Serpentine Refrigerant Tubes
+    ctx.strokeStyle = state.compressorOn ? '#00D4FF' : '#334155';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    for (let r = 0; r < 5; r++) {
+      const ry = coilY + 22 + r * 24;
+      ctx.moveTo(coilX + 14, ry);
+      ctx.lineTo(coilX + coilW - 14, ry);
+    }
+    ctx.stroke();
+
+    // Rotating Chiller Compressor Unit Badge below Coil
+    const compCX = coilX + coilW / 2, compCY = coilY + coilH - 28;
+    if (state.compressorOn) compAngle += 0.12;
+    ctx.save();
+    ctx.translate(compCX, compCY);
+    ctx.beginPath();
+    ctx.arc(0, 0, 20, 0, Math.PI * 2);
+    ctx.fillStyle = state.compressorOn ? '#062C3E' : '#111C26';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = state.compressorOn ? '#F59E0B' : '#334155';
+    ctx.stroke();
+    ctx.rotate(compAngle);
+    for (let k = 0; k < 4; k++) {
+      ctx.rotate(Math.PI / 2);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(14, 0);
+      ctx.strokeStyle = state.compressorOn ? '#FBBF24' : '#475569';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.fillStyle = state.compressorOn ? '#F59E0B' : '#64748B';
+    ctx.font = '700 10.5px JetBrains Mono';
+    ctx.fillText(state.compressorOn ? 'COMP: ON (1500W)' : 'COMP: OFF (0W)', compCX, coilY + coilH + 15);
+
+    // 3. Variable Speed Supply Fan Stage (Right inside AHU)
+    const fanCX = coilX + coilW + 76, fanCY = ahuY + ahuH / 2 - 4;
+    const fanR = 46;
+    const angularSpeed = (state.fanSpeedPct / 100) * 0.22;
+    fanAngle += angularSpeed;
+
+    ctx.fillStyle = '#94A3B8';
+    ctx.font = '600 10px Inter';
+    ctx.fillText('VFD SUPPLY FAN', fanCX, ahuY + 20);
+
+    // Fan Housing
+    ctx.beginPath();
+    ctx.arc(fanCX, fanCY, fanR + 6, 0, Math.PI * 2);
+    ctx.fillStyle = '#07121E';
+    ctx.fill();
+    ctx.lineWidth = 2.2;
+    ctx.strokeStyle = state.fanSpeedPct > 5 ? '#10B981' : '#263B4D';
+    ctx.stroke();
+
+    // Spinning Fan Blades
+    ctx.save();
+    ctx.translate(fanCX, fanCY);
+    ctx.rotate(fanAngle);
+    for (let b = 0; b < 6; b++) {
+      ctx.rotate((Math.PI * 2) / 6);
+      ctx.beginPath();
+      ctx.ellipse(fanR * 0.48, 0, fanR * 0.42, 9, 0.25, 0, Math.PI * 2);
+      ctx.fillStyle = state.fanSpeedPct > 5 ? '#10B981' : '#334155';
+      ctx.fill();
+    }
+    ctx.beginPath();
+    ctx.arc(0, 0, 11, 0, Math.PI * 2);
+    ctx.fillStyle = '#E2E8F0';
+    ctx.fill();
+    ctx.restore();
+
+    ctx.fillStyle = '#10B981';
+    ctx.font = '700 11px JetBrains Mono';
+    ctx.fillText(`FAN: ${state.fanSpeedPct.toFixed(0)}%`, fanCX, ahuY + ahuH - 8);
+
+    // -------------------------------------------------------------------------
+    // C. ANIMATED AIRFLOW PARTICLES (Supply & Cooling Stream)
+    // -------------------------------------------------------------------------
+    const pSpeed = Math.max(0.0015, (state.fanSpeedPct / 100) * 0.014);
+    const pColor = state.compressorOn ? '#00D4FF' : '#F59E0B';
+
+    for (const p of particles) {
+      p.progress += pSpeed;
+      if (p.progress > 1) p.progress -= 1;
+
+      const px = ahuX + 10 + p.progress * (zoneX - ahuX + 40);
+      const py = ahuY + 85 + p.lane;
+
+      ctx.beginPath();
+      ctx.arc(px, py, p.size, 0, Math.PI * 2);
+      ctx.fillStyle = pColor;
+      ctx.shadowColor = pColor;
+      ctx.shadowBlur = 8;
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+
+    // -------------------------------------------------------------------------
+    // D. SMART BUILDING ZONE DIGITAL TWIN ROOM (Right Side)
+    // -------------------------------------------------------------------------
+    // Thermal tint color inside room based on temperature
+    const tNorm = Math.max(0, Math.min(1, (state.temperature - 21) / 11));
+    const rCol = Math.round(14 + tNorm * 160);
+    const gCol = Math.round(60 - tNorm * 25);
+    const bCol = Math.round(95 - tNorm * 65);
+    drawRoundedRect(zoneX, zoneY, zoneW, zoneH, 14, `rgba(${rCol}, ${gCol}, ${bCol}, 0.34)`, '#38BDF8', 2.2);
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#EAF2F8';
+    ctx.font = '700 11.5px Inter';
+    ctx.fillText('SMART BUILDING ZONE (THERMAL DIGITAL TWIN)', zoneX + 14, zoneY - 10);
+
+    // Ceiling Air Diffuser Cones
+    for (let d = 0; d < 2; d++) {
+      const dx = zoneX + 55 + d * (zoneW * 0.42);
+      const dy = zoneY + 14;
+      drawRoundedRect(dx - 22, dy, 44, 10, 3, '#1E3A5F', '#7DD3FC', 1);
+      if (state.fanSpeedPct > 5) {
+        const grad = ctx.createLinearGradient(dx, dy + 10, dx, dy + 115);
+        grad.addColorStop(0, state.compressorOn ? 'rgba(0, 212, 255, 0.30)' : 'rgba(245, 158, 11, 0.22)');
+        grad.addColorStop(1, 'rgba(0, 212, 255, 0.0)');
+        ctx.beginPath();
+        ctx.moveTo(dx - 18, dy + 10);
+        ctx.lineTo(dx + 18, dy + 10);
+        ctx.lineTo(dx + 52, dy + 115);
+        ctx.lineTo(dx - 52, dy + 115);
+        ctx.closePath();
+        ctx.fillStyle = grad;
+        ctx.fill();
+      }
+    }
+
+    // Room Telemetry HUD Card inside Zone
+    drawRoundedRect(zoneX + 16, zoneY + 42, zoneW - 32, 74, 8, 'rgba(7, 16, 26, 0.82)', '#1E3A56', 1.2);
+    ctx.fillStyle = '#00D4FF';
+    ctx.font = '700 18px JetBrains Mono';
+    ctx.fillText(`${state.temperature.toFixed(1)}°C`, zoneX + 28, zoneY + 72);
+    ctx.fillStyle = '#38BDF8';
+    ctx.font = '600 13px JetBrains Mono';
+    ctx.fillText(`${state.humidity.toFixed(0)}% RH`, zoneX + 28, zoneY + 98);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = state.mode === 'AUTO' ? '#10B981' : '#F59E0B';
+    ctx.font = '700 11.5px JetBrains Mono';
+    ctx.fillText(`MODE: ${state.mode}`, zoneX + zoneW - 28, zoneY + 68);
+    ctx.fillStyle = '#EAF2F8';
+    ctx.fillText(`AI DEMAND: ${state.coolingDemand.toFixed(2)}`, zoneX + zoneW - 28, zoneY + 94);
+
+    // Occupant Avatars (Workstation Desks + People when Occupied)
+    const floorY = zoneY + zoneH - 36;
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(zoneX + 16, floorY);
+    ctx.lineTo(zoneX + zoneW - 16, floorY);
+    ctx.stroke();
+
+    const numPeople = state.occupancy ? 3 : 0;
+    ctx.textAlign = 'center';
+    if (numPeople > 0) {
+      for (let p = 0; p < numPeople; p++) {
+        const px = zoneX + 55 + p * ((zoneW - 110) / 2);
+        // Glowing Occupant Silhouette
+        ctx.fillStyle = '#10B981';
+        ctx.beginPath();
+        ctx.arc(px, floorY - 48, 11, 0, Math.PI * 2);
+        ctx.fill();
+        drawRoundedRect(px - 14, floorY - 34, 28, 32, 7, '#059669', '#34D399', 1.5);
+      }
+      ctx.fillStyle = '#34D399';
+      ctx.font = '700 11px Inter';
+      ctx.fillText('🟢 PIR MOTION ACTIVE: OCCUPANTS PRESENT', zoneX + zoneW / 2, floorY + 22);
+    } else {
+      ctx.fillStyle = '#64748B';
+      ctx.font = '600 11px Inter';
+      ctx.fillText('⚪ ZONE UNOCCUPIED — AI ENERGY SAVING SETBACK', zoneX + zoneW / 2, floorY - 22);
+    }
+
+    ctx.textAlign = 'left';
+    requestAnimationFrame(renderDigitalTwin);
+  }
+
+  // Initialize first data points and launch animation
+  for (let i = 0; i < 8; i++) pushChartData();
+  recomputeControlState('INIT');
+  appendLog('Digital Twin Graphical Front-End Initialized (Supports AUTO & MANUAL modes)', 'AUTO');
+  requestAnimationFrame(renderDigitalTwin);
+</script>
+
+</body>
+</html>

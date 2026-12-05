@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+
+# Secrets - never commit
+.env
+.env.*
+!.env.example
+!.env.local.example
+*.pem
+*.key
+
+# Runtime data
+*.db
+*.db-wal
+*.db-shm
+*.sqlite3
+data/runs/
+data/logs/
+*.log
+
+# Generated models (regenerate with train_model.py)
+*.pkl
+
+# Office lock files and big binaries: keep deliverables OUTSIDE the repo
+~$*
+*.zip
+*.mp4
+*.pptx
+
+# Editor / OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
